@@ -81,6 +81,19 @@ def jalankan_single_seed(seed, final, args, device, X_train, y_train, X_val, X_t
             if final and X_test is not None
             else None
         )
+    if args.simulasi:
+        print("=== PEMERIKSAAN KELUARAN ===")
+        print(f"val_preds: {val_preds.shape} {val_preds.dtype}")
+
+        assert val_preds.shape == (18,), f"Bentuk harus (18,), dapat {val_preds.shape}"
+        assert np.issubdtype(val_preds.dtype, np.integer), f"Dtype harus integer, dapat {val_preds.dtype}"
+        assert np.all((val_preds >= 0) & (val_preds < 6)), "Nilai prediksi di luar rentang [0, 5]"
+
+        print("PASS: bentuk dan rentang prediksi simulasi valid.")
+        print("Bentuk masukan model : (batch, 70, 34)")
+        print("Bentuk keluaran model: (batch, 6)")
+        print("[SIMULASI] Evaluator dilewati; metrics.json tidak ditulis.")
+        return
 
     durasi_detik = round(time.time() - t_mulai, 1)
     perangkat = args.perangkat or ("cuda" if torch.cuda.is_available() else "cpu laptop")
@@ -114,6 +127,11 @@ def main():
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--perangkat", type=str, default=None)
+    parser.add_argument(
+        "--simulasi",
+        action="store_true",
+        help="Uji kerangka menggunakan data simulasi; tidak menulis metrics.json.",
+    )
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -123,9 +141,13 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     # 1. Muat data sekali
-    sesi_dir = args.sesi_dir
-    if not os.path.isabs(sesi_dir):
-        sesi_dir = os.path.join(akar, sesi_dir)
+    if args.simulasi:
+        sesi_dir = "data/__paksa_mode_simulasi__"
+        print("[SIMULASI] Menggunakan data simulasi.")
+    else:
+        sesi_dir = args.sesi_dir
+        if not os.path.isabs(sesi_dir):
+            sesi_dir = os.path.join(akar, sesi_dir)
     X_train, y_train, X_val, _, X_test, _ = muat(sesi_dir=sesi_dir)
 
     # 2. Tentukan daftar seed (jika --seed spesifik tidak diberikan, jalankan 3 seed untuk DoD Sprint 2)
@@ -137,8 +159,12 @@ def main():
         print(f"\n--- Running Seed {s} ---")
         final_seed = args.final and s == daftar_seed[-1]
         jalankan_single_seed(s, final_seed, args, device, X_train, y_train, X_val, X_test, akar, nim, out_dir)
-        with open(os.path.join(out_dir, "metrics.json"), encoding="utf-8") as f:
-            hasil_seed.append(json.load(f))
+        if not args.simulasi:
+            with open(os.path.join(out_dir, "metrics.json"), encoding="utf-8") as f:
+                hasil_seed.append(json.load(f))
+
+    if args.simulasi:
+        return
 
     print(f"\n[SELESAI] Eksekusi {len(daftar_seed)} seed selesai dan metrics.json terbarui.")
     if args.seed is None:

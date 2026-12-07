@@ -120,6 +120,8 @@ def buat_model(jumlah_fitur, jumlah_kelas, nn):
         # Classification layer
         nn.Flatten(),
 
+        nn.Dropout(p=0.2),
+
         nn.Linear(
             in_features=64,
             out_features=jumlah_kelas
@@ -239,7 +241,8 @@ def latih_dan_prediksi(
 
     optimizer = torch.optim.Adam(
         model.parameters(),
-        lr=LEARNING_RATE
+        lr=LEARNING_RATE,
+        weight_decay=1e-4
     )
 
     train_loader = DataLoader(
