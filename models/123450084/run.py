@@ -58,13 +58,39 @@ def main():
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--perangkat", type=str, default=None)
+    parser.add_argument(
+        "--simulasi",
+        action="store_true",
+        help="Uji kerangka menggunakan data simulasi; tidak menulis metrics.json.",
+    )
+    
     args = parser.parse_args()
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # 1. Muat data sesuai protokol
-    X_train, y_train, X_val, y_val, X_test, y_test = muat(sesi_dir=args.sesi_dir)
+    # X_train, y_train, X_val, y_val, X_test, y_test = muat(sesi_dir=args.sesi_dir)
+    if args.simulasi:
+        sesi_dir = "data/__paksa_mode_simulasi__"
+        print("[SIMULASI] Menggunakan data simulasi.")
+    else:
+        sesi_dir = args.sesi_dir
+
+    X_train, y_train, X_val, y_val, X_test, y_test = muat(sesi_dir=sesi_dir)
+
+    print("=== PEMERIKSAAN MASUKAN ===")
+    data_splits = {
+        "X_train": X_train,
+        "y_train": y_train,
+        "X_val": X_val,
+        "y_val": y_val,
+        "X_test": X_test,
+        "y_test": y_test,
+    }
+    # for nama, data in data_splits.items():
+    #   print(f"{nama:<7}: {data.shape} {data.dtype}")
+    
     input_dim = X_train.shape[-1]
 
     train_loader = DataLoader(
@@ -97,6 +123,19 @@ def main():
             if args.final and X_test is not None
             else None
         )
+    if args.simulasi:
+        print("=== PEMERIKSAAN KELUARAN ===")
+        print(f"val_preds: {val_preds.shape} {val_preds.dtype}")
+
+        assert val_preds.shape == (18,), f"Bentuk harus (18,), dapat {val_preds.shape}"
+        assert np.issubdtype(val_preds.dtype, np.integer), f"Dtype harus integer, dapat {val_preds.dtype}"
+        assert np.all((val_preds >= 0) & (val_preds < 6)), "Nilai prediksi di luar rentang [0, 5]"
+
+        print("PASS: bentuk dan rentang prediksi simulasi valid.")
+        print("Bentuk masukan model : (batch, 70, 34)")
+        print("Bentuk keluaran model: (batch, 6)")
+        print("[SIMULASI] Evaluator dilewati; metrics.json tidak ditulis.")
+        return
 
     # 5. Simpan pred_val.npy dan evaluasi lewat evaluator tim (src.common.evaluate)
     durasi_detik = round(time.time() - t_mulai, 1)
