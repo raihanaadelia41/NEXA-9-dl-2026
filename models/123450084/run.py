@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import subprocess
 import time
 import argparse
@@ -48,37 +49,21 @@ def set_seed(seed):
         torch.cuda.manual_seed_all(seed)
 
 
-def main():
+def jalankan_single_seed(seed, final, args, device, X_train, y_train, X_val, X_test, akar, nim, out_dir):
     t_mulai = time.time()
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
-    parser.add_argument("--sesi_dir", type=str, default="data/sesi_tim09")
-    parser.add_argument("--epochs", type=int, default=25)
-    parser.add_argument("--batch_size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--perangkat", type=str, default=None)
-    args = parser.parse_args()
+    set_seed(seed)
 
-    set_seed(args.seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    # 1. Muat data sesuai protokol
-    X_train, y_train, X_val, y_val, X_test, y_test = muat(sesi_dir=args.sesi_dir)
     input_dim = X_train.shape[-1]
-
     train_loader = DataLoader(
-        TensorDataset(torch.tensor(X_train), torch.tensor(y_train)),
+        TensorDataset(torch.tensor(X_train, dtype=torch.float32), torch.tensor(y_train, dtype=torch.long)),
         batch_size=args.batch_size,
         shuffle=True,
     )
 
-    # 2. Bangun model Transformer kecil
     model = SmallTimeSeriesTransformer(input_dim=input_dim, num_classes=6).to(device)
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
 
-    # 3. Latih model
     for epoch in range(1, args.epochs + 1):
         model.train()
         for xb, yb in train_loader:
@@ -88,24 +73,18 @@ def main():
             loss.backward()
             optimizer.step()
 
-    # 4. Prediksi validasi (dan uji hanya jika --final)
     model.eval()
     with torch.no_grad():
-        val_preds = model(torch.tensor(X_val).to(device)).argmax(dim=1).cpu().numpy()
+        val_preds = model(torch.tensor(X_val, dtype=torch.float32).to(device)).argmax(dim=1).cpu().numpy()
         test_preds = (
-            model(torch.tensor(X_test).to(device)).argmax(dim=1).cpu().numpy()
-            if args.final and X_test is not None
+            model(torch.tensor(X_test, dtype=torch.float32).to(device)).argmax(dim=1).cpu().numpy()
+            if final and X_test is not None
             else None
         )
 
-    # 5. Simpan pred_val.npy dan evaluasi lewat evaluator tim (src.common.evaluate)
     durasi_detik = round(time.time() - t_mulai, 1)
     perangkat = args.perangkat or ("cuda" if torch.cuda.is_available() else "cpu laptop")
 
-    akar = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    nim = "123450084"
-    out_dir = os.path.join(akar, "results", nim)
-    os.makedirs(out_dir, exist_ok=True)
     pred_val_path = os.path.join(out_dir, "pred_val.npy")
     np.save(pred_val_path, np.asarray(val_preds))
 
@@ -113,7 +92,7 @@ def main():
         sys.executable, "-m", "src.common.evaluate",
         "--nim", nim,
         "--model", "trf",
-        "--seed", str(args.seed),
+        "--seed", str(seed),
         "--pred-val", pred_val_path,
         "--durasi", f"{durasi_detik:.1f}",
         "--perangkat", perangkat,
@@ -124,6 +103,57 @@ def main():
         perintah += ["--pred-test", pred_test_path]
 
     subprocess.run(perintah, check=True, cwd=akar)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=None, help="jika diisi, hanya jalankan seed tersebut")
+    parser.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
+    parser.add_argument("--sesi_dir", type=str, default="data/sesi_tim09")
+    parser.add_argument("--epochs", type=int, default=25)
+    parser.add_argument("--batch_size", type=int, default=16)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--perangkat", type=str, default=None)
+    args = parser.parse_args()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    akar = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    nim = "123450084"
+    out_dir = os.path.join(akar, "results", nim)
+    os.makedirs(out_dir, exist_ok=True)
+
+    # 1. Muat data sekali
+    sesi_dir = args.sesi_dir
+    if not os.path.isabs(sesi_dir):
+        sesi_dir = os.path.join(akar, sesi_dir)
+    X_train, y_train, X_val, _, X_test, _ = muat(sesi_dir=sesi_dir)
+
+    # 2. Tentukan daftar seed (jika --seed spesifik tidak diberikan, jalankan 3 seed untuk DoD Sprint 2)
+    daftar_seed = [args.seed] if args.seed is not None else [1, 2, 3]
+    hasil_seed = []
+
+    print(f"=== Menjalankan Transformer pada seed: {daftar_seed} ===")
+    for s in daftar_seed:
+        print(f"\n--- Running Seed {s} ---")
+        final_seed = args.final and s == daftar_seed[-1]
+        jalankan_single_seed(s, final_seed, args, device, X_train, y_train, X_val, X_test, akar, nim, out_dir)
+        with open(os.path.join(out_dir, "metrics.json"), encoding="utf-8") as f:
+            hasil_seed.append(json.load(f))
+
+    print(f"\n[SELESAI] Eksekusi {len(daftar_seed)} seed selesai dan metrics.json terbarui.")
+    if args.seed is None:
+        nama_metrik = set.intersection(*(set(hasil["metrik"]) for hasil in hasil_seed))
+        ringkasan = {
+            nama: {
+                "mean": float(np.mean([hasil["metrik"][nama] for hasil in hasil_seed])),
+                "std": float(np.std([hasil["metrik"][nama] for hasil in hasil_seed])),
+            }
+            for nama in sorted(nama_metrik)
+        }
+        path_ringkasan = os.path.join(out_dir, "metrics_seeds.json")
+        with open(path_ringkasan, "w", encoding="utf-8") as f:
+            json.dump({"runs": hasil_seed, "ringkasan": ringkasan}, f, indent=2, ensure_ascii=False)
+        print(f"Ringkasan tiga seed disimpan di: {path_ringkasan}")
 
 
 if __name__ == "__main__":

@@ -68,7 +68,7 @@ def _data_ablation(X_train, y_train, tanpa_koreksi):
     return np.concatenate(fitur), np.concatenate(label)
 
 
-def run_experiment(tanpa_koreksi=False, seed=1, sesi_dir="data/sesi_tim09", epochs=25, lr=1e-3, batch_size=16):
+def run_experiment(tanpa_koreksi=False, fitur_ujung=False, seed=1, sesi_dir="data/sesi_tim09", epochs=25, lr=1e-3, batch_size=16):
     t_mulai = time.time()
     set_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -79,6 +79,15 @@ def run_experiment(tanpa_koreksi=False, seed=1, sesi_dir="data/sesi_tim09", epoc
     X_train, y_train, X_val, y_val, _, _ = muat(sesi_dir=str(sesi_path))
 
     X_train, y_train = _data_ablation(X_train, y_train, tanpa_koreksi)
+
+    # Tambahan Ablation 2: Fitur Posisi Ujung (Delta Awal-Akhir Lintasan)
+    if fitur_ujung:
+        delta_train = X_train[:, -1, :] - X_train[:, 0, :]
+        delta_val = X_val[:, -1, :] - X_val[:, 0, :]
+        delta_train = np.repeat(np.expand_dims(delta_train, axis=1), X_train.shape[1], axis=1)
+        delta_val = np.repeat(np.expand_dims(delta_val, axis=1), X_val.shape[1], axis=1)
+        X_train = np.concatenate([X_train, delta_train], axis=-1)
+        X_val = np.concatenate([X_val, delta_val], axis=-1)
 
     input_dim = X_train.shape[-1]
     train_loader = DataLoader(
@@ -106,11 +115,14 @@ def run_experiment(tanpa_koreksi=False, seed=1, sesi_dir="data/sesi_tim09", epoc
 
     f1_val = float(f1_score(y_val, val_preds, average="macro"))
     val_acc = float(accuracy_score(y_val, val_preds))
+    # Metrik khusus kelas 'melintas tanpa berhenti' (index 5)
+    f1_melintas = float(f1_score(y_val == 5, val_preds == 5, average="binary", zero_division=0))
     durasi = round(time.time() - t_mulai, 1)
 
     return {
         "val_acc": round(val_acc, 6),
         "val_macro_f1": round(f1_val, 6),
+        "f1_melintas": round(f1_melintas, 6),
         "durasi_detik": durasi,
         "sampel_latih": int(len(y_train)),
     }
@@ -121,9 +133,10 @@ def main():
     parser.add_argument("--sesi_dir", type=str, default="data/sesi_tim09")
     args = parser.parse_args()
 
-    print("=== Menjalankan Ablation Study (Sebelum vs Sesudah Koreksi) ===")
-    res_sebelum = run_experiment(tanpa_koreksi=True, seed=args.seed, sesi_dir=args.sesi_dir)
-    res_sesudah = run_experiment(tanpa_koreksi=False, seed=args.seed, sesi_dir=args.sesi_dir)
+    print("=== Menjalankan Ablation Study (Koreksi Label & Fitur Lintasan) ===")
+    res_A0 = run_experiment(tanpa_koreksi=True, fitur_ujung=False, seed=args.seed, sesi_dir=args.sesi_dir)
+    res_A1 = run_experiment(tanpa_koreksi=False, fitur_ujung=False, seed=args.seed, sesi_dir=args.sesi_dir)
+    res_M1 = run_experiment(tanpa_koreksi=False, fitur_ujung=True, seed=args.seed, sesi_dir=args.sesi_dir)
 
     hasil_ablation = {
         "nim": "123450084",
@@ -135,9 +148,13 @@ def main():
             "sebelum_koreksi": "label kondisi k dipasangkan dengan fitur kondisi k+2; dua kondisi batas per partisipan dibuang tanpa wrap pada kedua mode",
             "label_validasi_diubah": False,
         },
-        "ablation_koreksi_protokol": {
-            "sebelum_koreksi": res_sebelum,
-            "sesudah_koreksi": res_sesudah
+        "ablation_1_koreksi_protokol": {
+            "sebelum_koreksi": res_A0,
+            "sesudah_koreksi": res_A1
+        },
+        "ablation_2_melintas_vs_keluar": {
+            "fitur_standar": res_A1,
+            "fitur_ujung_lintasan": res_M1
         }
     }
 
@@ -148,8 +165,8 @@ def main():
         json.dump(hasil_ablation, f, indent=2, ensure_ascii=False)
 
     print(f"\n[SELESAI] Hasil Ablation disimpan di: {out_path}")
-    print(f"Sebelum Koreksi -> Val Acc: {res_sebelum['val_acc']} | F1: {res_sebelum['val_macro_f1']}")
-    print(f"Sesudah Koreksi -> Val Acc: {res_sesudah['val_acc']} | F1: {res_sesudah['val_macro_f1']}")
+    print(f"Ablation 1 (Label Shift) -> Sebelum F1: {res_A0['val_macro_f1']} | Sesudah F1: {res_A1['val_macro_f1']}")
+    print(f"Ablation 2 (Melintas)    -> Fitur Standar F1-Melintas: {res_A1['f1_melintas']} | Fitur Ujung F1-Melintas: {res_M1['f1_melintas']}")
 
 if __name__ == "__main__":
     main()
