@@ -1,8 +1,10 @@
 """Transfer Learning (ResNet-18) untuk klasifikasi 6 lintasan arah gerak.
 
-Masukan model : urutan pose + PIR + sensor pintu  →  shape (N, 10, 32)
-Pemetaan ke citra: (N, 10, 32) → 3-channel 64×64 agar cocok dengan ResNet-18.
-Strategi TL    : bekukan semua layer kecuali fc terakhir (fine-tune hanya head).
+Masukan model : urutan pose + PIR + sensor pintu  →  shape (N, 70, 66)
+Pemetaan ke citra (M1):
+    3 channel RGB → [posisi ternormalisasi, kecepatan dX, perpindahan dari awal X-X0]
+    lalu di-resize ke 64×64 agar cocok dengan ResNet-18.
+Strategi TL    : bekukan semua layer kecuali fc head (Dropout(0.3) + Linear).
 
 Jalankan:
     python models/123450015/run.py --seed 1
@@ -20,50 +22,53 @@ import numpy as np
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.protokol import data  
+from src.protokol import data
 
 NIM   = Path(__file__).resolve().parent.name   # otomatis: 123450015
 JALUR = "tl"                                   # jalur Transfer Learning
 
 
-# Konversi sekuens → citra 3-channel untuk ResNet
+# Konversi sekuens → citra 3-channel gerak untuk ResNet
 
 def _ke_citra(X: np.ndarray, ukuran: int = 64) -> "torch.Tensor":
-    """(N, T, F) → (N, 3, ukuran, ukuran) — normalisasi min-max per sampel."""
+    """(N, T, F) → (N, 3, ukuran, ukuran): [posisi, kecepatan dX, perpindahan awal-akhir]."""
     import torch
     import torch.nn.functional as F
 
     arr = np.nan_to_num(np.asarray(X, dtype=np.float32), nan=0.0)
-    # Normalisasi per-sampel ke [0, 1]
-    mn = arr.min(axis=(1, 2), keepdims=True)
-    mx = arr.max(axis=(1, 2), keepdims=True)
-    arr = np.where(mx > mn, (arr - mn) / (mx - mn + 1e-8), arr)
 
-    # (N, T, F) → (N, 1, T, F) → resize → (N, 1, ukuran, ukuran)
-    t = torch.tensor(arr).unsqueeze(1)                      # (N, 1, T, F)
-    t = F.interpolate(t, size=(ukuran, ukuran),
-                      mode="bilinear", align_corners=False)  # (N, 1, 64, 64)
-    t = t.repeat(1, 3, 1, 1)                                # (N, 3, 64, 64)
-    return t
+    # Channel 0: posisi ternormalisasi z-score (dari src.protokol.data.muat)
+    pos = np.clip(arr / 3.0, -1.0, 1.0) * 0.5 + 0.5
+    # Channel 1: kecepatan/arah antar-frame (dX)
+    vel = np.zeros_like(arr)
+    vel[:, 1:, :] = arr[:, 1:, :] - arr[:, :-1, :]
+    vel = np.tanh(vel * 2.0) * 0.5 + 0.5
+    # Channel 2: perpindahan neto dari frame awal jendela (membedakan melintas vs keluar)
+    disp = arr - arr[:, :1, :]
+    disp = np.tanh(disp) * 0.5 + 0.5
+
+    gabung = np.stack([pos, vel, disp], axis=1)  # (N, 3, T, F)
+    t = torch.tensor(gabung, dtype=torch.float32)
+    return F.interpolate(t, size=(ukuran, ukuran), mode="bilinear", align_corners=False)
 
 
-# Model: ResNet-18 pretrained, hanya fc yang dilatih
+# Model: ResNet-18 pretrained, hanya fc head (Dropout + Linear) yang dilatih
 
-def _bangun_model(jumlah_kelas: int) -> "torch.nn.Module":
-    """ResNet-18 dengan fc head diganti sesuai jumlah kelas."""
+def _bangun_model(jumlah_kelas: int, dropout: float = 0.3) -> "torch.nn.Module":
+    """ResNet-18 dengan backbone dibekukan dan fc head Dropout + Linear."""
+    import torch.nn as nn
     import torchvision.models as tv
 
     model = tv.resnet18(weights=tv.ResNet18_Weights.DEFAULT)
 
-    # Bekukan semua layer backbone
     for param in model.parameters():
         param.requires_grad = False
 
-    # Ganti head → trainable
     in_features = model.fc.in_features
-    model.fc = __import__("torch").nn.Linear(in_features, jumlah_kelas)
-    # model.fc sudah requires_grad=True secara bawaan
-
+    model.fc = nn.Sequential(
+        nn.Dropout(p=dropout),
+        nn.Linear(in_features, jumlah_kelas),
+    )
     return model
 
 
@@ -79,28 +84,27 @@ def latih_dan_prediksi(
     torch.manual_seed(seed)
     np.random.seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"[TL-ResNet18] perangkat={device}, seed={seed}")
+    print(f"[TL-ResNet18-M1] perangkat={device}, seed={seed}")
 
     # 1. Muat data protokol tim
     X_tr, y_tr, X_va, y_va, X_te, y_te = data.muat()
 
-    # 2. Konversi ke tensor citra
+    # 2. Konversi ke tensor citra 3-channel gerak
     Xtr = _ke_citra(X_tr).to(device)
     ytr = torch.tensor(np.asarray(y_tr, dtype=np.int64)).to(device)
     Xva = _ke_citra(X_va).to(device)
 
     jumlah_kelas = int(len(np.unique(np.asarray(y_tr))))
-    print(f"  jumlah kelas={jumlah_kelas}, "
-          f"n_train={len(Xtr)}, n_val={len(Xva)}")
+    print(f"  jumlah kelas={jumlah_kelas}, n_train={len(Xtr)}, n_val={len(Xva)}")
 
-    # 3. Bangun model ResNet-18 (TL)
-    model = _bangun_model(jumlah_kelas).to(device)
+    # 3. Bangun model ResNet-18 (TL + Dropout 0.3)
+    model = _bangun_model(jumlah_kelas, dropout=0.3).to(device)
 
     # 4. Latih hanya fc head
     opt    = torch.optim.Adam(model.fc.parameters(), lr=1e-3, weight_decay=1e-4)
-    sched  = torch.optim.lr_scheduler.StepLR(opt, step_size=5, gamma=0.5)
-    EPOCHS = 20
-    BATCH  = 32
+    sched  = torch.optim.lr_scheduler.StepLR(opt, step_size=8, gamma=0.5)
+    EPOCHS = 25
+    BATCH  = 16
 
     model.train()
     for ep in range(1, EPOCHS + 1):
@@ -137,7 +141,6 @@ def latih_dan_prediksi(
             pred_test = np.concatenate(pred_test_parts)
 
     return pred_val, pred_test
-
 
 
 # Entry point
