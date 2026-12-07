@@ -1,0 +1,43 @@
+{
+  "nim": "123450084",
+  "model": "Transformer",
+  "seed": 1,
+  "koreksi_label": {
+    "geser_kondisi": 2,
+    "kondisi_per_partisipan": 18,
+    "sebelum_koreksi": "label kondisi k dipasangkan dengan fitur kondisi k+2; dua kondisi batas per partisipan dibuang tanpa wrap pada kedua mode",
+    "label_validasi_diubah": false
+  },
+  "ablation_1_koreksi_protokol": {
+    "sebelum_koreksi": {
+      "val_acc": 0.277778,
+      "val_macro_f1": 0.280952,
+      "f1_melintas": 0.5,
+      "durasi_detik": 21.0,
+      "sampel_latih": 64
+    },
+    "sesudah_koreksi": {
+      "val_acc": 0.277778,
+      "val_macro_f1": 0.236508,
+      "f1_melintas": 0.333333,
+      "durasi_detik": 18.1,
+      "sampel_latih": 64
+    }
+  },
+  "ablation_2_melintas_vs_keluar": {
+    "fitur_standar": {
+      "val_acc": 0.277778,
+      "val_macro_f1": 0.236508,
+      "f1_melintas": 0.333333,
+      "durasi_detik": 18.1,
+      "sampel_latih": 64
+    },
+    "fitur_ujung_lintasan": {
+      "val_acc": 0.277778,
+      "val_macro_f1": 0.24537,
+      "f1_melintas": 0.0,
+      "durasi_detik": 17.7,
+      "sampel_latih": 64
+    }
+  }
+}

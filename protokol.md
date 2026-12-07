@@ -195,3 +195,18 @@ Bila ada kekurangan, laporkan ke pembimbing hari itu juga.
 | Selasa, 24 Nov 2026, 11.30-12.00 | Uji purwarupa |
 
 **Definition of Done Sprint 1:** setiap jalur (CNN, RNN, Transformer, AE) sudah dilatih pada data primer meja (minimal satu seed), pembanding non-DL berjalan, dan `metrics.json` valid.
+
+---
+
+# Update Protokol Sprint 2 (Tim L2 / sesi_tim09)
+
+## 1. Perubahan & Koreksi dari Sprint 1
+- **Koreksi Geser Label Isyarat:** Penyesuaian pemetaan lintasan gerakan $k$ dengan kondisi $k+2$ (rentang jendela 17–25.5 detik).
+- **Pengujian Pemisahan Data (Integritas Split):** Penambahan unit test berbasis `pytest` (`tests/test_protokol.py`) untuk memverifikasi 0% *data leakage* antara train, validation, dan test.
+- **Ablation Study (Sebelum vs Sesudah Koreksi):** Penambahan skrip `run_ablation.py` dengan parameter sakelar (`tanpa_koreksi`) untuk membuktikan dampak perbaikan protokol terhadap performa model Transformer.
+
+## 2. Batasan Data & Privasi (DoD Sprint 2)
+- Data Sprint 1 digunakan **apa adanya** (tidak ada pengambilan data ulang).
+- **Penyamaran Wajah:** Penyamaran/pengburaman wajah partisipan diterapkan untuk publikasi media visual (README/Portofolio).
+- **Integritas Data Uji:** Data uji (`--final` / P01) tidak diakses atau digunakan hingga tahapan evaluasi akhir.
+- **Konsistensi Hash:** Menggunakan `data_hash` yang seragam berbasis `MANIFEST.json`.
