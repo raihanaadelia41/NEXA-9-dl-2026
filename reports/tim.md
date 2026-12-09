@@ -23,6 +23,11 @@ B"); bedakan fakta eksperimen, interpretasi, dan dugaan.
 Model mana yang layak untuk anggaran komputasi ini, dengan alasan dari bukti dan batas
 berlakunya.
 
+### Purwarupa B-min (Sprint 2 — Jalur Terpilih: CNN 1D ONNX)
+- **Alasan pemilihan:** **CNN 1D** (`123450041`, B-min: `Conv1d 32→64 + Dropout(0.2)`) dipilih karena unggul pada keseimbangan akurasi dan efisiensi: pada evaluator resmi 3 seed (`shift=0`) meraih `val_macro_f1 = 0.2070 ± 0.0881` (`val_acc = 0.2593 ± 0.0641`), dan pada uji label sinkron `k+2` meraih `val_macro_f1 = 0.5091` dengan **F1 kelas `melintas` = `0.4000`** (lebih tinggi dari TL `0.3333` dan RF `0.2857`).
+- **Artefak & metrik perangkat:** Diekspor ke `purwarupa/cnn1d.onnx` (ukuran **51.71 KB**, ditambah `purwarupa/norm_stats.npz` **1.00 KB**) dengan skrip inferensi `purwarupa/inferensi.py` dan latensi **0.118 ms / klip** di CPU (`onnxruntime` `CPUExecutionProvider`).
+- **Batas berlaku:** Model memproses urutan pose 33 landmark (`1.00 fps`, ~7 frame/jendela); di lapangan tetap memerlukan ekstraktor pose yang stabil dan sinkronisasi jendela terhadap `k+2`.
+
 ## Pembagian kerja
 | Anggota | NIM | Jalur | Tugas sampingan | Bagian laporan yang ditulis |
 |---|---|---|---|---|
