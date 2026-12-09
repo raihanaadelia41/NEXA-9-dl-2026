@@ -55,6 +55,8 @@
 | CNN 1D + Dropout(0.2) + wd=1e-4 | 1 | 0.333333 | 0.308730 | 7.7 | cpu laptop |
 | CNN 1D + Dropout(0.2) + wd=1e-4 | 2 | 0.222222 | 0.154457 | 7.7 | cpu laptop |
 | CNN 1D + Dropout(0.2) + wd=1e-4 | 3 | 0.222222 | 0.157828 | 7.8 | cpu laptop |
-| **Rerata ± Std** | - | **0.2593 ± 0.0641** | **0.2070 ± 0.0881** | **7.72 ± 0.04** | - |
+| **Rerata ± Std (lokal)** | - | **0.2593 ± 0.0641** | **0.2070 ± 0.0881** | **7.72 ± 0.04** | - |
+
+*(Sinkronisasi run ulang Integrator `python run_all.py --seeds 1 2 3` dengan `data_hash: aad906b61f3c5c0e7423c4412fe7e377` di `reports/hasil_komparasi.md`: seed 1 `0.2778 / 0.2175`, seed 2 `0.2222 / 0.1545`, seed 3 `0.2222 / 0.1578` → rerata `val_acc 0.2407 ± 0.0321`, `val_macro_f1 0.1766 ± 0.0355`, durasi `6.3s`.)*
 
 > **Batas data:** Nilai pada evaluator resmi (`src.protokol.data.muat()`) dibatasi oleh pergeseran label `k+2` pada berkas sumber (`shift=0`), laju sampling `1.00 fps` (~7 frame/jendela), gagal deteksi pose `16.9%`, serta `digital.csv` yang kosong.
