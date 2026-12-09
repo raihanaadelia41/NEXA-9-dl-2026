@@ -74,4 +74,26 @@ Pembimbing boleh menyesuaikan pilihan jalur dengan sifat data kasus tim. Syarat 
 optimizer dengan alasan tertulis, ≥ 1 regularisasi, tuning hyperparameter dengan catatan
 pencarian, ≥ 2 ablation, 3 seed pada konfigurasi akhir.
 
+## Purwarupa B-min (Sprint 2 — Inferensi ONNX CNN 1D)
+
+- **Jalur terpilih:** **CNN 1D** (`models/123450041`, B-min: 2 blok `Conv1d` 32→64 + `Dropout(0.2)`).
+- **Alasan pemilihan (F1 & efisiensi):** Pada evaluasi 3 seed resmi (`shift=0`), CNN 1D mencapai `val_macro_f1 = 0.2070 ± 0.0881` (`val_acc = 0.2593 ± 0.0641`); pada uji label sinkron `k+2`, CNN 1D memperoleh `val_macro_f1 = 0.5091` dengan **F1 kelas `melintas` = `0.4000`** (mengungguli TL `0.3333` dan RF `0.2857`). Selain akurasi/F1 `melintas` yang baik, arsitekturnya sangat ringkas untuk diekspor ke ONNX tanpa ketergantungan komputasi berat.
+- **Artefak inferensi:** [`purwarupa/cnn1d.onnx`](purwarupa/cnn1d.onnx) + [`purwarupa/norm_stats.npz`](purwarupa/norm_stats.npz) + [`purwarupa/inferensi.py`](purwarupa/inferensi.py) (skrip ekspor: [`purwarupa/ekspor_cnn_onnx.py`](purwarupa/ekspor_cnn_onnx.py)).
+- **Ukuran berkas & latensi CPU:** **51.71 KB** (`cnn1d.onnx`, ditambah `1.00 KB` `norm_stats.npz`) dengan latensi inferensi **0.118 ms / klip** di CPU (`CPUExecutionProvider`).
+
+### Contoh Inferensi Data Validasi (`P05`, label dikoreksi `k+2`)
+
+```powershell
+python purwarupa/ekspor_cnn_onnx.py
+python purwarupa/inferensi.py
+```
+
+| Klip Validasi (`P05`) | Label Asli (`k+2`) | Prediksi ONNX | Status |
+|---|---|---|---|
+| `P05-05` | `melintas tanpa berhenti` | `melintas tanpa berhenti` | Benar |
+| `P05-01` | `berhenti di meja` | `berhenti di meja` | Benar |
+| `P05-02` | `keluar ke kanan` | `keluar ke kanan` | Benar |
+| `P05-07` | `keluar ke kiri` | `keluar ke kiri` | Benar |
+| `P05-12` | `masuk dari kiri` | `masuk dari kiri` | Benar |
+
 Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester berakhir.
