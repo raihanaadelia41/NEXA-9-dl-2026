@@ -1,4 +1,4 @@
-# 9 · NEXA — Klasifikasi Arah Gerak Keluar-Masuk di Depan Meja
+# NEXA : Klasifikasi Arah Gerak Keluar-Masuk di Depan Meja
 
 Proyek **Capstone Deep Learning: Studi komparasi arsitektur deep learning (CNN 1D, Transfer Learning ResNet-18, Transformer, dan RNN BiGRU) serta pembanding non-DL (Random Forest) untuk klasifikasi arah gerak manusia di depan meja berbasis koordinat pose.** 
 Program Studi Sains Data ITERA.
